@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FaceTrack — Factory Attendance System</title>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f0f;
+    --bg2: #181818;
+    --bg3: #222;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #f0f0f0;
+    --text2: #999;
+    --text3: #666;
+    --green: #1D9E75;
+    --green-dark: #0F6E56;
+    --green-dim: rgba(29,158,117,0.15);
+    --red: #E24B4A;
+    --red-dim: rgba(226,75,74,0.15);
+    --amber: #EF9F27;
+    --amber-dim: rgba(239,159,39,0.15);
+    --blue: #378ADD;
+    --blue-dim: rgba(55,138,221,0.15);
+    --radius: 10px;
+    --radius-sm: 6px;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-mark {
+    width: 36px; height: 36px; background: var(--green);
+    border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  }
+  .logo-mark svg { width: 20px; height: 20px; fill: white; }
+  .logo-text h1 { font-size: 16px; font-weight: 600; color: var(--text); }
+  .logo-text p { font-size: 11px; color: var(--text2); margin-top: 1px; }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  #dateLabel { font-size: 12px; color: var(--text2); }
+  .status-pill {
+    font-size: 11px; font-weight: 600; padding: 4px 12px;
+    border-radius: 99px; letter-spacing: 0.03em;
+  }
+  .pill-loading { background: var(--amber-dim); color: var(--amber); }
+  .pill-ready   { background: var(--green-dim); color: var(--green); }
+  .pill-error   { background: var(--red-dim); color: var(--red); }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex; gap: 2px; padding: 0 24px;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    padding: 12px 16px; font-size: 13px; font-weight: 500; cursor: pointer;
+    border: none; background: none; color: var(--text2);
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); }
+  .tab-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 99px; font-size: 10px;
+    background: var(--bg3); color: var(--text2); margin-left: 6px;
+  }
+  .tab.active .tab-badge { background: var(--green-dim); color: var(--green); }
+
+  /* ── PANELS ── */
+  .panel { display: none; padding: 24px; animation: fadeIn 0.2s ease; }
+  .panel.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* ── ALERTS ── */
+  .alert {
+    padding: 11px 16px; border-radius: var(--radius-sm);
+    font-size: 13px; font-weight: 500; display: none;
+    border-left: 3px solid;
+  }
+  .alert.show { display: flex; align-items: center; gap: 8px; }
+  .alert-success { background: var(--green-dim); color: var(--green); border-color: var(--green); }
+  .alert-danger  { background: var(--red-dim);   color: var(--red);   border-color: var(--red); }
+  .alert-warning { background: var(--amber-dim); color: var(--amber); border-color: var(--amber); }
+  .alert-info    { background: var(--blue-dim);  color: var(--blue);  border-color: var(--blue); }
+
+  /* ── BUTTONS ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 9px 18px; font-size: 13px; font-weight: 500; font-family: var(--font);
+    border-radius: var(--radius-sm); cursor: pointer;
+    border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text);
+    transition: background 0.12s, transform 0.08s, border-color 0.12s;
+    white-space: nowrap;
+  }
+  .btn:hover  { background: #2a2a2a; border-color: var(--border2); }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+  .btn svg { width: 14px; height: 14px; fill: currentColor; flex-shrink: 0; }
+  .btn-primary { background: var(--green); color: white; border-color: var(--green); }
+  .btn-primary:hover { background: var(--green-dark); border-color: var(--green-dark); }
+  .btn-danger { background: var(--red-dim); color: var(--red); border-color: transparent; }
+  .btn-danger:hover { background: rgba(226,75,74,0.25); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--text2); }
+  .btn-ghost:hover { background: var(--bg3); color: var(--text); }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-full { width: 100%; justify-content: center; }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 600; color: var(--text2);
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 14px;
+  }
+
+  /* ── FORMS ── */
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--text2); margin-bottom: 5px; font-weight: 500; }
+  .field input, .field select, .field textarea {
+    width: 100%; padding: 9px 12px; font-size: 13px; font-family: var(--font);
+    border-radius: var(--radius-sm); border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text);
+    transition: border-color 0.15s;
+  }
+  .field input:focus, .field select:focus {
+    outline: none; border-color: var(--green);
+    box-shadow: 0 0 0 3px var(--green-dim);
+  }
+  .field select option { background: var(--bg3); }
+
+  /* ──────────────────────────────────────────
+     RECOGNIZE TAB
+  ────────────────────────────────────────── */
+  .recognize-layout { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+
+  .cam-wrapper {
+    background: #070707; border-radius: var(--radius);
+    border: 1px solid var(--border); overflow: hidden;
+    aspect-ratio: 4/3; position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #videoEl {
+    width: 100%; height: 100%; object-fit: cover;
+    display: none; border-radius: 0;
+  }
+  #canvasEl {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none;
+  }
+  .cam-overlay-corners { position: absolute; inset: 14px; pointer-events: none; }
+  .corner-piece {
+    position: absolute; width: 22px; height: 22px;
+    border-color: var(--green); border-style: solid; opacity: 0.6;
+  }
+  .cp-tl { top:0; left:0; border-width: 2px 0 0 2px; border-radius: 3px 0 0 0; }
+  .cp-tr { top:0; right:0; border-width: 2px 2px 0 0; border-radius: 0 3px 0 0; }
+  .cp-bl { bottom:0; left:0; border-width: 0 0 2px 2px; border-radius: 0 0 0 3px; }
+  .cp-br { bottom:0; right:0; border-width: 0 2px 2px 0; border-radius: 0 0 3px 0; }
+
+  .cam-placeholder {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 10px; color: var(--text3);
+  }
+  .cam-placeholder svg { width: 52px; height: 52px; fill: var(--text3); opacity: 0.5; }
+  .cam-placeholder p { font-size: 13px; }
+
+  .scanning-ring {
+    position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 100px; height: 100px; border-radius: 50%;
+    border: 2px solid var(--green); border-top-color: transparent;
+    animation: spin 0.9s linear infinite; display: none;
+  }
+  @keyframes spin { to { transform: translate(-50%,-50%) rotate(360deg); } }
+
+  .cam-controls { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+  /* sidebar */
+  .sidebar-stack { display: flex; flex-direction: column; gap: 14px; }
+
+  .identity-card { text-align: center; }
+  .identity-avatar {
+    width: 64px; height: 64px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: 700; margin: 0 auto 10px; border: 2px solid var(--border);
+  }
+  .identity-name { font-size: 16px; font-weight: 600; color: var(--text); }
+  .identity-sub { font-size: 12px; color: var(--text2); margin-top: 3px; }
+  .identity-conf {
+    display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 600;
+    padding: 3px 12px; border-radius: 99px;
+  }
+
+  .today-list { max-height: 260px; overflow-y: auto; padding-right: 2px; }
+  .today-list::-webkit-scrollbar { width: 3px; }
+  .today-list::-webkit-scrollbar-track { background: transparent; }
+  .today-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
+
+  .att-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 0; border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .att-row:last-child { border-bottom: none; }
+  .att-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .dot-p { background: var(--green); }
+  .att-info { flex: 1; }
+  .att-name { font-weight: 500; color: var(--text); line-height: 1.3; }
+  .att-dept { font-size: 10px; color: var(--text2); }
+  .att-time { font-size: 11px; color: var(--text2); font-family: var(--mono); }
+
+  .notice-bar {
+    background: var(--blue-dim); border: 1px solid rgba(55,138,221,0.2);
+    border-radius: var(--radius-sm); padding: 10px 14px;
+    font-size: 12px; color: var(--blue); margin-bottom: 16px;
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .notice-bar svg { width: 14px; height: 14px; fill: var(--blue); flex-shrink: 0; margin-top: 1px; }
+
+  /* ──────────────────────────────────────────
+     REGISTER TAB
+  ────────────────────────────────────────── */
+  .register-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .reg-cam-box {
+    background: #070707; border-radius: var(--radius);
+    border: 1px solid var(--border); overflow: hidden;
+    aspect-ratio: 4/3; position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #regVideo { width: 100%; height: 100%; object-fit: cover; display: none; }
+  #regCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .reg-placeholder { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--text3); }
+  .reg-placeholder svg { width: 40px; height: 40px; fill: var(--text3); opacity: 0.4; }
+  .reg-placeholder p { font-size: 12px; }
+
+  .capture-thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; min-height: 60px; }
+  .thumb-img { width: 56px; height: 56px; border-radius: 6px; object-fit: cover; border: 2px solid var(--green); }
+  .thumb-slot {
+    width: 56px; height: 56px; border-radius: 6px;
+    background: var(--bg3); border: 1px dashed var(--border2);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; color: var(--text3);
+  }
+  .reg-hint { font-size: 12px; color: var(--text2); line-height: 1.6; margin-bottom: 12px; }
+  .progress-bar-wrap { height: 4px; background: var(--bg3); border-radius: 99px; margin-bottom: 12px; }
+  .progress-bar-fill { height: 100%; border-radius: 99px; background: var(--green); transition: width 0.3s; }
+  .reg-cam-controls { display: flex; gap: 8px; margin-top: 12px; }
+
+  /* ──────────────────────────────────────────
+     WORKERS TAB
+  ────────────────────────────────────────── */
+  .workers-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .workers-toolbar input {
+    padding: 8px 12px; font-size: 13px; font-family: var(--font);
+    border-radius: var(--radius-sm); border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text); width: 220px;
+  }
+  .workers-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .worker-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px; text-align: center;
+    transition: border-color 0.15s;
+  }
+  .worker-card:hover { border-color: var(--border2); }
+  .worker-avatar {
+    width: 52px; height: 52px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; font-weight: 700; margin: 0 auto 10px;
+  }
+  .worker-name { font-size: 14px; font-weight: 600; color: var(--text); }
+  .worker-dept { font-size: 11px; color: var(--text2); margin-top: 3px; }
+  .worker-id {
+    font-family: var(--mono); font-size: 10px; color: var(--text3);
+    background: var(--bg3); border-radius: 4px; padding: 2px 8px;
+    display: inline-block; margin-top: 6px;
+  }
+  .worker-meta { font-size: 10px; color: var(--text3); margin-top: 6px; }
+  .worker-actions { display: flex; gap: 6px; justify-content: center; margin-top: 12px; }
+  .empty-state { grid-column: 1/-1; text-align: center; padding: 60px 20px; color: var(--text2); }
+  .empty-state svg { width: 48px; height: 48px; fill: var(--text3); opacity: 0.4; margin-bottom: 12px; }
+  .empty-state h3 { font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .empty-state p { font-size: 13px; }
+
+  /* ──────────────────────────────────────────
+     HISTORY TAB
+  ────────────────────────────────────────── */
+  .hist-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  .hist-toolbar input[type=date] {
+    padding: 8px 12px; font-size: 13px; font-family: var(--font);
+    border-radius: var(--radius-sm); border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text);
+  }
+  .summary-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
+  .metric-card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px;
+  }
+  .metric-val { font-size: 28px; font-weight: 700; color: var(--text); line-height: 1; }
+  .metric-lbl { font-size: 11px; color: var(--text2); margin-top: 5px; }
+  .metric-card.green .metric-val { color: var(--green); }
+  .metric-card.red .metric-val { color: var(--red); }
+  .metric-card.amber .metric-val { color: var(--amber); }
+
+  .table-wrap { overflow-x: auto; }
+  .att-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .att-table thead tr { border-bottom: 1px solid var(--border); }
+  .att-table th {
+    text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 600;
+    color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .att-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text); }
+  .att-table tr:last-child td { border-bottom: none; }
+  .att-table tbody tr:hover td { background: var(--bg3); }
+  .att-table .mono { font-family: var(--mono); font-size: 12px; color: var(--text2); }
+
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 99px; }
+  .badge-present { background: var(--green-dim); color: var(--green); }
+  .badge-absent  { background: var(--red-dim);   color: var(--red); }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 860px) {
+    .recognize-layout { grid-template-columns: 1fr; }
+    .register-layout { grid-template-columns: 1fr; }
+    .summary-grid { grid-template-columns: repeat(2,1fr); }
+  }
+  @media (max-width: 540px) {
+    .topbar { padding: 12px 16px; }
+    .panel { padding: 16px; }
+    .tabs { padding: 0 16px; overflow-x: auto; }
+    .summary-grid { grid-template-columns: 1fr 1fr; }
+    .cam-controls { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── TOP BAR ── -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+    </div>
+    <div class="logo-text">
+      <h1>FaceTrack</h1>
+      <p>Factory / Warehouse Attendance System</p>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span id="dateLabel"></span>
+    <span class="status-pill pill-loading" id="modelStatus">Loading Models…</span>
+  </div>
+</div>
+
+<!-- ── TABS ── -->
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('recognize')">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:inline;vertical-align:middle;margin-right:5px;"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M23 5h-6v6h6V5zm-6 8h1.5v1.5H17V13zm1.5 1.5H20V16h-1.5v-1.5zM20 13h1.5v1.5H20V13zm-3 3h1.5v1.5H17V16zm1.5 1.5H20V19h-1.5v-1.5zM20 16h1.5v1.5H20V16zm1.5 1.5H23V19h-1.5v-1.5zM23 13h-1.5v-1.5H23V13z"/></svg>
+    Recognize &amp; Mark
+  </button>
+  <button class="tab" onclick="switchTab('register')">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="display:inline;vertical-align:middle;margin-right:5px;"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+    Register Worker
+  </button>
+  <button class="tab" onclick="switchTab('workers')">
+    Workers <span class="tab-badge" id="workerCount">0</span>
+  </button>
+  <button class="tab" onclick="switchTab('history')">
+    Attendance Log
+  </button>
+</div>
+
+<!-- ══════════════════════════════════════
+     TAB: RECOGNIZE
+══════════════════════════════════════ -->
+<div class="panel active" id="tab-recognize">
+  <div class="notice-bar" id="modelNotice">
+    <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+    <span>Face detection models are loading from CDN. All recognition runs locally in your browser — <strong>no data ever leaves this device.</strong></span>
+  </div>
+
+  <div id="mainAlert" class="alert" style="margin-bottom:16px;"></div>
+
+  <div class="recognize-layout">
+    <!-- Camera -->
+    <div>
+      <div class="cam-wrapper" id="camWrapper">
+        <video id="videoEl" autoplay muted playsinline></video>
+        <canvas id="canvasEl"></canvas>
+        <div class="cam-overlay-corners">
+          <div class="corner-piece cp-tl"></div>
+          <div class="corner-piece cp-tr"></div>
+          <div class="corner-piece cp-bl"></div>
+          <div class="corner-piece cp-br"></div>
+        </div>
+        <div class="scanning-ring" id="scanRing"></div>
+        <div class="cam-placeholder" id="camPlaceholder">
+          <svg viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+          <p>Camera is off — press Start to begin</p>
+        </div>
+      </div>
+      <div class="cam-controls">
+        <button class="btn btn-primary" id="startCamBtn" onclick="startCamera()">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          Start Camera
+        </button>
+        <button class="btn" id="stopCamBtn" onclick="stopCamera()" disabled>
+          <svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+          Stop Camera
+        </button>
+        <button class="btn btn-primary" id="recognizeBtn" onclick="runRecognition()" disabled style="margin-left:auto;">
+          <svg viewBox="0 0 24 24"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M23 5h-6v6h6V5z"/></svg>
+          Scan &amp; Mark Present
+        </button>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar-stack">
+      <!-- Identity result -->
+      <div class="card">
+        <div class="card-title">Last Identified</div>
+        <div class="identity-card" id="identityDisplay">
+          <div class="identity-avatar" style="background:#1a1a1a;color:#444;border-color:var(--border);">?</div>
+          <div class="identity-name" style="color:var(--text2);">No scan yet</div>
+          <div class="identity-sub">&nbsp;</div>
+        </div>
+      </div>
+      <!-- Today list -->
+      <div class="card" style="flex:1;">
+        <div class="card-title" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>Today's Attendance</span>
+          <span id="todayCountBadge" style="font-size:11px;color:var(--text3);">0 present</span>
+        </div>
+        <div class="today-list" id="todayList">
+          <div style="font-size:12px;color:var(--text3);padding:8px 0;">No check-ins yet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     TAB: REGISTER
+══════════════════════════════════════ -->
+<div class="panel" id="tab-register">
+  <div class="register-layout">
+    <!-- Form -->
+    <div>
+      <h2 style="font-size:15px;font-weight:600;margin-bottom:16px;color:var(--text);">New Worker Registration</h2>
+
+      <div class="field"><label>Full Name *</label><input id="regName" type="text" placeholder="e.g. Amara Perera" autocomplete="off"></div>
+      <div class="field"><label>Employee ID *</label><input id="regId" type="text" placeholder="e.g. EMP-001" autocomplete="off"></div>
+      <div class="field"><label>Department</label>
+        <select id="regDept">
+          <option>Assembly Line</option>
+          <option>Packaging</option>
+          <option>Logistics</option>
+          <option>Quality Control</option>
+          <option>Maintenance</option>
+          <option>Security</option>
+          <option>Management</option>
+          <option>Warehouse Storage</option>
+        </select>
+      </div>
+      <div class="field"><label>Shift</label>
+        <select id="regShift">
+          <option>Morning (6am – 2pm)</option>
+          <option>Afternoon (2pm – 10pm)</option>
+          <option>Night (10pm – 6am)</option>
+        </select>
+      </div>
+
+      <div id="regAlert" class="alert" style="margin-bottom:12px;"></div>
+
+      <p class="reg-hint">Capture <strong>3–5 face photos</strong> for best accuracy. Vary your angle slightly between shots. Ensure your face is well-lit and clearly visible.</p>
+
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+      </div>
+      <div style="font-size:11px;color:var(--text2);margin-bottom:10px;" id="captureStatus">0 of 5 photos captured (min 3 required)</div>
+
+      <div class="capture-thumbs" id="captureThumbs">
+        <div class="thumb-slot">1</div>
+        <div class="thumb-slot">2</div>
+        <div class="thumb-slot">3</div>
+        <div class="thumb-slot">4</div>
+        <div class="thumb-slot">5</div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <button class="btn btn-primary btn-sm" id="regCamBtn" onclick="startRegCamera()">
+          <svg viewBox="0 0 24 24"><path d="M12 15.2c-1.77 0-3.2-1.43-3.2-3.2S10.23 8.8 12 8.8 15.2 10.23 15.2 12 13.77 15.2 12 15.2zM4 7c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h16c.55 0 1-.45 1-1V8c0-.55-.45-1-1-1h-3.17l-1.24-1.35A.996.996 0 0 0 14.83 6H9.17c-.26 0-.51.11-.69.29L7.17 7H4z"/></svg>
+          Open Camera
+        </button>
+        <button class="btn btn-primary btn-sm" id="snapBtn" onclick="snapPhoto()" disabled>
+          <svg viewBox="0 0 24 24"><path d="M12 15.2c-1.77 0-3.2-1.43-3.2-3.2S10.23 8.8 12 8.8 15.2 10.23 15.2 12 13.77 15.2 12 15.2z"/><circle cx="12" cy="12" r="1.5"/></svg>
+          Capture Photo
+        </button>
+        <button class="btn btn-ghost btn-sm" onclick="clearCaptures()">Clear</button>
+      </div>
+
+      <button class="btn btn-primary btn-full" id="saveWorkerBtn" onclick="saveWorker()">
+        <svg viewBox="0 0 24 24"><path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/></svg>
+        Save Worker to Database
+      </button>
+    </div>
+
+    <!-- Camera Preview -->
+    <div>
+      <h2 style="font-size:14px;font-weight:600;margin-bottom:12px;color:var(--text2);">Camera Preview</h2>
+      <div class="reg-cam-box" id="regCamBox">
+        <video id="regVideo" autoplay muted playsinline></video>
+        <canvas id="regCanvas"></canvas>
+        <div class="reg-placeholder" id="regPlaceholder">
+          <svg viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          <p>Click "Open Camera" to start</p>
+        </div>
+      </div>
+      <div style="margin-top:12px;padding:12px;background:var(--bg3);border-radius:var(--radius-sm);font-size:11px;color:var(--text2);line-height:1.7;">
+        <strong style="color:var(--text);">Tips for better recognition:</strong><br>
+        • Look directly at the camera for first photo<br>
+        • Slightly turn left / right for others<br>
+        • Ensure good, even lighting on your face<br>
+        • Remove glasses or hats if possible<br>
+        • Keep a neutral expression
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     TAB: WORKERS
+══════════════════════════════════════ -->
+<div class="panel" id="tab-workers">
+  <div class="workers-toolbar">
+    <h2 style="font-size:15px;font-weight:600;color:var(--text);">Registered Workers</h2>
+    <input type="text" id="workerSearch" placeholder="Search by name or ID…" oninput="renderWorkers()">
+  </div>
+  <div id="workersGrid" class="workers-grid"></div>
+</div>
+
+<!-- ══════════════════════════════════════
+     TAB: HISTORY
+══════════════════════════════════════ -->
+<div class="panel" id="tab-history">
+  <div class="hist-toolbar">
+    <label style="font-size:13px;color:var(--text2);">Date:</label>
+    <input type="date" id="histDate" onchange="loadHistory()">
+    <button class="btn btn-sm" onclick="loadHistory()">
+      <svg viewBox="0 0 24 24" style="width:13px;height:13px;fill:currentColor;"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+      Refresh
+    </button>
+    <button class="btn btn-primary btn-sm" onclick="exportCSV()">
+      <svg viewBox="0 0 24 24" style="width:13px;height:13px;fill:currentColor;"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+      Export CSV
+    </button>
+    <button class="btn btn-sm" onclick="exportAllCSV()">Export All Days</button>
+  </div>
+
+  <div class="summary-grid">
+    <div class="metric-card"><div class="metric-val" id="mTotal">0</div><div class="metric-lbl">Total registered</div></div>
+    <div class="metric-card green"><div class="metric-val" id="mPresent">0</div><div class="metric-lbl">Present today</div></div>
+    <div class="metric-card red"><div class="metric-val" id="mAbsent">0</div><div class="metric-lbl">Absent</div></div>
+    <div class="metric-card amber"><div class="metric-val" id="mRate">0%</div><div class="metric-lbl">Attendance rate</div></div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="att-table">
+      <thead>
+        <tr>
+          <th>Employee ID</th>
+          <th>Name</th>
+          <th>Department</th>
+          <th>Shift</th>
+          <th>Status</th>
+          <th>Time In</th>
+        </tr>
+      </thead>
+      <tbody id="histBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════
+     JAVASCRIPT
+══════════════════════════════════════ -->
+<script>
+// ── STATE ──
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model';
+let db = JSON.parse(localStorage.getItem('facetrack_v2') || '{"workers":[],"attendance":{}}');
+let modelsLoaded = false;
+let cameraStream = null;
+let regStream = null;
+let capturedDescriptors = [];
+let capturedThumbs = [];
+let labeledDescriptors = [];
+
+// ── ELEMENTS ──
+const videoEl  = document.getElementById('videoEl');
+const canvasEl = document.getElementById('canvasEl');
+const regVideo = document.getElementById('regVideo');
+const regCanvas= document.getElementById('regCanvas');
+
+// ── DB HELPERS ──
+function saveDB() { localStorage.setItem('facetrack_v2', JSON.stringify(db)); }
+function todayKey() { return new Date().toISOString().split('T')[0]; }
+function fmtTime(ts) {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleTimeString('en-US', {hour:'2-digit',minute:'2-digit',hour12:true});
+}
+function fmtDateLong(str) {
+  if (!str) return '';
+  const [y,m,d] = str.split('-');
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${d} ${months[parseInt(m)-1]} ${y}`;
+}
+
+// ── AVATAR COLORS ──
+const AV_COLORS = [
+  {bg:'#0b3329',fg:'#1D9E75'},{bg:'#0b2640',fg:'#378ADD'},
+  {bg:'#3a1515',fg:'#E24B4A'},{bg:'#2e2000',fg:'#EF9F27'},
+  {bg:'#2a0f24',fg:'#D4537E'},{bg:'#0e2b1c',fg:'#639922'},
+  {bg:'#1e1030',fg:'#7F77DD'},{bg:'#1f1508',fg:'#BA7517'},
+];
+function getAvatarColor(idx) { return AV_COLORS[idx % AV_COLORS.length]; }
+function initials(name) { return name.trim().split(/\s+/).map(w=>w[0]).join('').toUpperCase().slice(0,2); }
+
+// ── DATE DISPLAY ──
+document.getElementById('dateLabel').textContent =
+  new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+document.getElementById('histDate').value = todayKey();
+
+// ── TAB SWITCHING ──
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    t.classList.toggle('active', ['recognize','register','workers','history'][i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  if (name === 'workers') renderWorkers();
+  if (name === 'history') loadHistory();
+}
+
+// ── ALERT HELPERS ──
+function showAlert(elId, msg, type, duration=5000) {
+  const el = document.getElementById(elId);
+  el.className = `alert alert-${type} show`;
+  el.innerHTML = msg;
+  clearTimeout(el._t);
+  if (duration > 0) el._t = setTimeout(() => el.classList.remove('show'), duration);
+}
+
+// ── LOAD FACE-API MODELS ──
+async function loadModels() {
+  const st = document.getElementById('modelStatus');
+  const notice = document.getElementById('modelNotice');
+  try {
+    st.textContent = 'Loading models…';
+    st.className = 'status-pill pill-loading';
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+    ]);
+    modelsLoaded = true;
+    st.textContent = 'Ready';
+    st.className = 'status-pill pill-ready';
+    notice.style.display = 'none';
+    rebuildMatcher();
+  } catch(e) {
+    st.textContent = 'Model Error';
+    st.className = 'status-pill pill-error';
+    notice.style.background = 'var(--red-dim)';
+    notice.style.borderColor = 'rgba(226,75,74,0.2)';
+    notice.style.color = 'var(--red)';
+    notice.querySelector('svg').style.fill = 'var(--red)';
+    notice.querySelector('span').textContent = 'Failed to load face models. Check your internet connection and reload. (' + e.message + ')';
+  }
+}
+
+function rebuildMatcher() {
+  labeledDescriptors = [];
+  for (const w of db.workers) {
+    if (w.descriptors && w.descriptors.length > 0) {
+      const arrays = w.descriptors.map(d => new Float32Array(d));
+      labeledDescriptors.push(new faceapi.LabeledFaceDescriptors(w.id, arrays));
+    }
+  }
+}
+
+// ════════════════════════════════════════
+// RECOGNIZE TAB
+// ════════════════════════════════════════
+
+async function startCamera() {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal:1280 }, height: { ideal:720 }, facingMode: 'user' }
+    });
+    videoEl.srcObject = cameraStream;
+    videoEl.style.display = 'block';
+    document.getElementById('camPlaceholder').style.display = 'none';
+    document.getElementById('startCamBtn').disabled = true;
+    document.getElementById('stopCamBtn').disabled = false;
+    document.getElementById('recognizeBtn').disabled = false;
+  } catch(e) {
+    showAlert('mainAlert', 'Could not access camera: ' + e.message + '. Check browser permissions.', 'danger');
+  }
+}
+
+function stopCamera() {
+  if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+  videoEl.style.display = 'none';
+  document.getElementById('camPlaceholder').style.display = '';
+  document.getElementById('startCamBtn').disabled = false;
+  document.getElementById('stopCamBtn').disabled = true;
+  document.getElementById('recognizeBtn').disabled = true;
+  document.getElementById('scanRing').style.display = 'none';
+  canvasEl.getContext('2d').clearRect(0,0,canvasEl.width,canvasEl.height);
+}
+
+async function runRecognition() {
+  if (!modelsLoaded) { showAlert('mainAlert','Face models are still loading. Please wait a moment.','warning'); return; }
+  if (!cameraStream)  { showAlert('mainAlert','Please start the camera first.','warning'); return; }
+  if (labeledDescriptors.length === 0) {
+    showAlert('mainAlert','No workers registered! Go to "Register Worker" to add your team first.','warning'); return;
+  }
+
+  const ring = document.getElementById('scanRing');
+  const btn  = document.getElementById('recognizeBtn');
+  ring.style.display = 'block';
+  btn.disabled = true;
+  btn.textContent = 'Scanning…';
+
+  try {
+    canvasEl.width  = videoEl.videoWidth;
+    canvasEl.height = videoEl.videoHeight;
+
+    const detections = await faceapi
+      .detectAllFaces(videoEl, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 }))
+      .withFaceLandmarks(true)
+      .withFaceDescriptors();
+
+    const ctx = canvasEl.getContext('2d');
+    ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+
+    if (detections.length === 0) {
+      showAlert('mainAlert','No face detected in frame. Ensure your face is clearly visible and well-lit.','warning');
+      ring.style.display = 'none';
+      btn.disabled = false;
+      btn.innerHTML = '<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor;"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M23 5h-6v6h6V5z"/></svg> Scan &amp; Mark Present';
+      return;
+    }
+
+    const matcher = new faceapi.FaceMatcher(labeledDescriptors, 0.55);
+    const marked = [];
+    const unknowns = [];
+
+    for (const det of detections) {
+      const match = matcher.findBestMatch(det.descriptor);
+      const box = det.detection.box;
+
+      if (match.label !== 'unknown') {
+        const worker = db.workers.find(w => w.id === match.label);
+        if (worker) {
+          const alreadyIn = markAttendance(worker);
+          marked.push({ worker, conf: Math.round((1 - match.distance) * 100), alreadyIn });
+          drawBox(ctx, box, worker.name, false);
+          if (marked.length === 1) showIdentity(worker, Math.round((1 - match.distance)*100));
+        }
+      } else {
+        unknowns.push(det);
+        drawBox(ctx, box, 'UNKNOWN', true);
+        showIdentityUnknown();
+      }
+    }
+
+    if (marked.length > 0) {
+      const names = marked.map(m => `<strong>${m.worker.name}</strong> (${m.conf}%${m.alreadyIn?' – already in':''})`).join(', ');
+      showAlert('mainAlert', 'Marked present: ' + names, 'success');
+    }
+    if (unknowns.length > 0) {
+      showAlert('mainAlert',
+        `<strong>ALERT:</strong> ${unknowns.length} unrecognized face${unknowns.length>1?'s':''} detected! Person not in database.`,
+        'danger', 8000
+      );
+    }
+
+    renderTodayList();
+    setTimeout(() => ctx.clearRect(0,0,canvasEl.width,canvasEl.height), 4000);
+  } catch(e) {
+    showAlert('mainAlert','Recognition error: ' + e.message, 'danger');
+  }
+
+  ring.style.display = 'none';
+  btn.disabled = false;
+  btn.innerHTML = '<svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor;"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M23 5h-6v6h6V5z"/></svg> Scan &amp; Mark Present';
+}
+
+function drawBox(ctx, box, label, unknown) {
+  const color = unknown ? '#E24B4A' : '#1D9E75';
+  ctx.strokeStyle = color; ctx.lineWidth = 2;
+  ctx.strokeRect(box.x, box.y, box.width, box.height);
+  const tw = ctx.measureText(label).width + 16;
+  ctx.fillStyle = color;
+  ctx.fillRect(box.x - 1, box.y - 22, tw, 22);
+  ctx.fillStyle = 'white'; ctx.font = '600 12px sans-serif'; ctx.textBaseline = 'middle';
+  ctx.fillText(label, box.x + 7, box.y - 11);
+}
+
+function markAttendance(worker) {
+  const key = todayKey();
+  if (!db.attendance[key]) db.attendance[key] = {};
+  if (db.attendance[key][worker.id]) return true; // already marked
+  db.attendance[key][worker.id] = { name: worker.name, dept: worker.dept, shift: worker.shift, time: Date.now(), status: 'present' };
+  saveDB();
+  return false;
+}
+
+function showIdentity(worker, conf) {
+  const idx = db.workers.findIndex(w => w.id === worker.id);
+  const col = getAvatarColor(idx);
+  const confClass = conf >= 70 ? 'background:var(--green-dim);color:var(--green)' : 'background:var(--amber-dim);color:var(--amber)';
+  document.getElementById('identityDisplay').innerHTML = `
+    <div class="identity-avatar" style="background:${col.bg};color:${col.fg};border-color:${col.fg}33;">${initials(worker.name)}</div>
+    <div class="identity-name">${worker.name}</div>
+    <div class="identity-sub">${worker.dept} · ${worker.id}</div>
+    <div class="identity-sub" style="margin-top:2px;">${worker.shift||''}</div>
+    <span class="identity-conf" style="${confClass}">Confidence: ${conf}%</span>
+  `;
+}
+
+function showIdentityUnknown() {
+  document.getElementById('identityDisplay').innerHTML = `
+    <div class="identity-avatar" style="background:#2a0a0a;color:var(--red);border-color:rgba(226,75,74,0.3);">!</div>
+    <div class="identity-name" style="color:var(--red);">Unknown Person</div>
+    <div class="identity-sub">Not registered in database</div>
+    <span class="identity-conf" style="background:var(--red-dim);color:var(--red);">Not recognized</span>
+  `;
+}
+
+function renderTodayList() {
+  const key = todayKey();
+  const recs = Object.values(db.attendance[key] || {});
+  const el = document.getElementById('todayList');
+  document.getElementById('todayCountBadge').textContent = recs.length + ' present';
+
+  if (recs.length === 0) {
+    el.innerHTML = '<div style="font-size:12px;color:var(--text3);padding:8px 0;">No check-ins yet.</div>';
+    return;
+  }
+  el.innerHTML = recs.sort((a,b) => b.time - a.time).map(r => `
+    <div class="att-row">
+      <div class="att-dot dot-p"></div>
+      <div class="att-info">
+        <div class="att-name">${r.name}</div>
+        <div class="att-dept">${r.dept}</div>
+      </div>
+      <div class="att-time">${fmtTime(r.time)}</div>
+    </div>
+  `).join('');
+}
+
+// ════════════════════════════════════════
+// REGISTER TAB
+// ════════════════════════════════════════
+
+async function startRegCamera() {
+  try {
+    regStream = await navigator.mediaDevices.getUserMedia({
+      video: { width:{ideal:640}, height:{ideal:480}, facingMode:'user' }
+    });
+    regVideo.srcObject = regStream;
+    regVideo.style.display = 'block';
+    document.getElementById('regPlaceholder').style.display = 'none';
+    document.getElementById('regCamBtn').textContent = 'Camera On';
+    document.getElementById('snapBtn').disabled = false;
+  } catch(e) {
+    showAlert('regAlert', 'Could not access camera: ' + e.message, 'danger');
+  }
+}
+
+async function snapPhoto() {
+  if (!modelsLoaded) { showAlert('regAlert','Models still loading. Please wait.','warning'); return; }
+  if (capturedDescriptors.length >= 5) { showAlert('regAlert','Maximum 5 photos already captured.','warning'); return; }
+
+  const tmp = document.createElement('canvas');
+  tmp.width = regVideo.videoWidth; tmp.height = regVideo.videoHeight;
+  tmp.getContext('2d').drawImage(regVideo, 0, 0);
+
+  try {
+    const det = await faceapi
+      .detectSingleFace(tmp, new faceapi.TinyFaceDetectorOptions({inputSize:320}))
+      .withFaceLandmarks(true)
+      .withFaceDescriptor();
+
+    if (!det) { showAlert('regAlert','No face detected. Center your face in the frame.','warning'); return; }
+
+    capturedDescriptors.push(Array.from(det.descriptor));
+    capturedThumbs.push(tmp.toDataURL('image/jpeg', 0.75));
+    renderCaptureUI();
+    showAlert('regAlert','Photo ' + capturedDescriptors.length + ' captured successfully!', 'success');
+  } catch(e) {
+    showAlert('regAlert','Error capturing: ' + e.message,'danger');
+  }
+}
+
+function renderCaptureUI() {
+  const n = capturedDescriptors.length;
+  document.getElementById('progressFill').style.width = (n/5*100) + '%';
+  document.getElementById('captureStatus').textContent =
+    n + ' of 5 photos captured' + (n < 3 ? ' (min 3 required)' : ' ✓');
+
+  const strip = document.getElementById('captureThumbs');
+  strip.innerHTML = '';
+  for (let i = 0; i < 5; i++) {
+    if (capturedThumbs[i]) {
+      strip.innerHTML += `<img class="thumb-img" src="${capturedThumbs[i]}" title="Photo ${i+1}">`;
+    } else {
+      strip.innerHTML += `<div class="thumb-slot">${i+1}</div>`;
+    }
+  }
+}
+
+function clearCaptures() {
+  capturedDescriptors = [];
+  capturedThumbs = [];
+  renderCaptureUI();
+  showAlert('regAlert','Photos cleared.','warning',2000);
+}
+
+async function saveWorker() {
+  const name  = document.getElementById('regName').value.trim();
+  const id    = document.getElementById('regId').value.trim().toUpperCase();
+  const dept  = document.getElementById('regDept').value;
+  const shift = document.getElementById('regShift').value;
+
+  if (!name) { showAlert('regAlert','Full name is required.','danger'); return; }
+  if (!id)   { showAlert('regAlert','Employee ID is required.','danger'); return; }
+  if (db.workers.find(w => w.id === id)) { showAlert('regAlert','Employee ID "' + id + '" already exists.','danger'); return; }
+  if (capturedDescriptors.length < 3) { showAlert('regAlert','Please capture at least 3 face photos before saving.','warning'); return; }
+
+  db.workers.push({
+    id, name, dept, shift,
+    descriptors: capturedDescriptors,
+    thumb: capturedThumbs[0],
+    added: Date.now()
+  });
+  saveDB();
+  rebuildMatcher();
+  document.getElementById('workerCount').textContent = db.workers.length;
+
+  // Reset form
+  document.getElementById('regName').value = '';
+  document.getElementById('regId').value = '';
+  if (regStream) { regStream.getTracks().forEach(t=>t.stop()); regStream=null; }
+  regVideo.style.display = 'none';
+  document.getElementById('regPlaceholder').style.display = '';
+  document.getElementById('regCamBtn').textContent = 'Open Camera';
+  document.getElementById('snapBtn').disabled = true;
+  clearCaptures();
+
+  showAlert('regAlert', `<strong>${name}</strong> (${id}) registered successfully with ${capturedDescriptors.length} face samples!`, 'success', 6000);
+}
+
+// ════════════════════════════════════════
+// WORKERS TAB
+// ════════════════════════════════════════
+
+function renderWorkers() {
+  document.getElementById('workerCount').textContent = db.workers.length;
+  const q = (document.getElementById('workerSearch')?.value || '').toLowerCase();
+  const filtered = db.workers.filter(w =>
+    w.name.toLowerCase().includes(q) || w.id.toLowerCase().includes(q)
+  );
+  const grid = document.getElementById('workersGrid');
+
+  if (db.workers.length === 0) {
+    grid.innerHTML = `<div class="empty-state">
+      <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
+      <h3>No workers registered yet</h3>
+      <p>Use the "Register Worker" tab to add your team members.</p>
+    </div>`;
+    return;
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = '<div class="empty-state"><p>No workers match your search.</p></div>';
+    return;
+  }
+
+  grid.innerHTML = filtered.map((w, i) => {
+    const col = getAvatarColor(db.workers.indexOf(w));
+    const todayRec = (db.attendance[todayKey()] || {})[w.id];
+    const presentBadge = todayRec
+      ? `<span style="font-size:10px;background:var(--green-dim);color:var(--green);padding:2px 8px;border-radius:99px;font-weight:600;">Present today</span>`
+      : `<span style="font-size:10px;background:var(--bg3);color:var(--text3);padding:2px 8px;border-radius:99px;">Not yet in</span>`;
+    return `
+    <div class="worker-card">
+      <div class="worker-avatar" style="background:${col.bg};color:${col.fg};">${initials(w.name)}</div>
+      <div class="worker-name">${w.name}</div>
+      <div class="worker-dept">${w.dept}</div>
+      <div class="worker-id">${w.id}</div>
+      <div class="worker-meta">${w.descriptors.length} face samples · ${w.shift ? w.shift.split(' ')[0] : ''}</div>
+      <div style="margin-top:8px;">${presentBadge}</div>
+      <div class="worker-actions">
+        <button class="btn btn-danger btn-sm" onclick="deleteWorker('${w.id}')">Remove</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function deleteWorker(id) {
+  const w = db.workers.find(x => x.id === id);
+  if (!w) return;
+  if (!confirm(`Remove "${w.name}" (${id}) from the system?\nThis cannot be undone.`)) return;
+  db.workers = db.workers.filter(x => x.id !== id);
+  saveDB();
+  rebuildMatcher();
+  renderWorkers();
+}
+
+// ════════════════════════════════════════
+// HISTORY TAB
+// ════════════════════════════════════════
+
+function loadHistory() {
+  const dateKey = document.getElementById('histDate').value || todayKey();
+  const recs = db.attendance[dateKey] || {};
+  const total = db.workers.length;
+  const presentIds = Object.keys(recs);
+  const presentCount = presentIds.length;
+  const absentCount = Math.max(0, total - presentCount);
+  const rate = total > 0 ? Math.round(presentCount / total * 100) : 0;
+
+  document.getElementById('mTotal').textContent   = total;
+  document.getElementById('mPresent').textContent = presentCount;
+  document.getElementById('mAbsent').textContent  = absentCount;
+  document.getElementById('mRate').textContent    = rate + '%';
+
+  const tbody = document.getElementById('histBody');
+  if (total === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text2);padding:30px;">No workers registered yet.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = db.workers.map(w => {
+    const r = recs[w.id];
+    return `<tr>
+      <td class="mono">${w.id}</td>
+      <td style="font-weight:500;">${w.name}</td>
+      <td style="color:var(--text2);">${w.dept}</td>
+      <td style="color:var(--text2);font-size:12px;">${w.shift || '—'}</td>
+      <td><span class="badge ${r ? 'badge-present' : 'badge-absent'}">${r ? 'Present' : 'Absent'}</span></td>
+      <td class="mono">${r ? fmtTime(r.time) : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function exportCSV() {
+  const dateKey = document.getElementById('histDate').value || todayKey();
+  const recs = db.attendance[dateKey] || {};
+  let csv = 'Employee ID,Name,Department,Shift,Status,Time In,Date\n';
+  for (const w of db.workers) {
+    const r = recs[w.id];
+    csv += `"${w.id}","${w.name}","${w.dept}","${w.shift||''}","${r?'Present':'Absent'}","${r?fmtTime(r.time):'—'}","${dateKey}"\n`;
+  }
+  downloadFile(`attendance_${dateKey}.csv`, 'text/csv', csv);
+}
+
+function exportAllCSV() {
+  let csv = 'Date,Employee ID,Name,Department,Shift,Status,Time In\n';
+  const allDates = Object.keys(db.attendance).sort();
+  for (const dateKey of allDates) {
+    const recs = db.attendance[dateKey] || {};
+    for (const w of db.workers) {
+      const r = recs[w.id];
+      csv += `"${dateKey}","${w.id}","${w.name}","${w.dept}","${w.shift||''}","${r?'Present':'Absent'}","${r?fmtTime(r.time):'—'}"\n`;
+    }
+  }
+  downloadFile(`attendance_all_${todayKey()}.csv`, 'text/csv', csv);
+}
+
+function downloadFile(filename, mime, content) {
+  const blob = new Blob([content], {type: mime});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── INIT ──
+document.getElementById('workerCount').textContent = db.workers.length;
+renderTodayList();
+loadModels();
+</script>
+</body>
+</html>
